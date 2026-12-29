@@ -144,12 +144,32 @@ class CurveRepository(BaseRepository[Curve]):
         )
         return result.scalar_one_or_none()
 
-    async def list_all(self, *, limit: int = 100, offset: int = 0) -> list[Curve]:
-        """All curves (tenant-shared), newest first."""
+    async def list_all(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        currency: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        source: str | None = None,
+    ) -> list[Curve]:
+        """All curves (tenant-shared), newest first, with optional filters."""
+        conditions = []
+        if currency is not None:
+            conditions.append(self.model.currency == currency.upper())
+        if date_from is not None:
+            conditions.append(self.model.date >= date_from)
+        if date_to is not None:
+            conditions.append(self.model.date <= date_to)
+        if source is not None:
+            conditions.append(self.model.source == source)
+
+        stmt = select(self.model).options(selectinload(self.model.points))
+        if conditions:
+            stmt = stmt.where(and_(*conditions))
         result = await self.session.execute(
-            select(self.model)
-            .options(selectinload(self.model.points))
-            .order_by(desc(self.model.date))
+            stmt.order_by(desc(self.model.date), self.model.id)
             .offset(offset)
             .limit(limit)
         )
